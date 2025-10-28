@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UTE Advanced Governance Toolkit</title>
+    <!-- Simple styling for a clean, dark-themed UI -->
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-color: #1e293b;
+            --text-color: #e2e8f0;
+            --text-muted-color: #94a3b8;
+            --primary-color: #3b82f6;
+            --accent-color: #f59e0b;
+            --border-color: #334155;
+            --green-color: #22c55e;
+            --red-color: #ef4444;
+        }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1, h2, h3 { color: var(--accent-color); margin-top: 0; }
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+        .card {
+            background-color: var(--card-color);
+            border-radius: 8px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+        }
+        .input-group { margin-bottom: 1rem; }
+        .input-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: var(--text-muted-color);
+            font-size: 0.9rem;
+        }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 0.5rem;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            box-sizing: border-box;
+        }
+        .score-display {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem;
+            background-color: var(--bg-color);
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+        }
+        .score-display span:first-child { font-weight: bold; }
+        .score-display span:last-child { font-family: monospace; font-size: 1.1rem; color: var(--accent-color); }
+        .final-score { font-size: 2rem; color: var(--accent-color); }
+        button {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 4px;
+            background-color: var(--primary-color);
+            color: white;
+            cursor: pointer;
+            margin-right: 0.5rem;
+        }
+        button:hover { opacity: 0.9; }
+        .tab-buttons {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 1rem;
+        }
+        .tab-button {
+            padding: 0.75rem 1.5rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            color: var(--text-muted-color);
+        }
+        .tab-button.active {
+            color: var(--accent-color);
+            border-bottom: 2px solid var(--accent-color);
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .comparison {
+            font-size: 0.8rem;
+            color: var(--text-muted-color);
+            margin-left: 1rem;
+        }
+        .comparison .better { color: var(--green-color); }
+        .comparison .worse { color: var(--red-color); }
+        .ranking-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+        .ranking-item .label {
+            width: 40%;
+            font-size: 0.9rem;
+            position: relative;
+        }
+        .ranking-item .bar-container {
+            width: 60%;
+            background-color: var(--bg-color);
+            border-radius: 4px;
+        }
+        .ranking-item .bar {
+            height: 1.2rem;
+            background-color: var(--primary-color);
+            border-radius: 4px;
+            text-align: right;
+            padding-right: 5px;
+            box-sizing: border-box;
+            color: white;
+            font-size: 0.8rem;
+            line-height: 1.2rem;
+        }
+        .tooltip {
+            cursor: help;
+            border-bottom: 1px dotted var(--text-muted-color);
+        }
+        .notification {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: var(--accent-color);
+            color: var(--bg-color);
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            z-index: 1000;
+            display: none;
+        }
+        @media (max-width: 900px) {
+            .container { grid-template-columns: 1fr; }
+        }
+    </style>
+    <!-- Chart.js for sensitivity graph -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div id="notification" class="notification"></div>
+    <h1>UTE Advanced Governance Toolkit</h1>
+    <div class="container">
+        <!-- Column 1: Inputs and Scores -->
+        <div class="card">
+            <h2>Trust Inputs & Scores</h2>
+            <div id="trust-inputs"></div>
+            <div id="trust-scores"></div>
+            <div class="actions">
+                <button id="share-btn">Share Configuration</button>
+                <button id="reset-btn">Reset All</button>
+                <button id="tutorial-btn">Start Tutorial</button>
+            </div>
+        </div>
+        <!-- Column 2: Analysis Tools -->
+        <div class="card">
+            <div class="tab-buttons" id="analysis-tabs"></div>
+            <div id="analysis-content"></div>
+        </div>
+    </div>
+
+    <!-- The entire application logic is embedded here -->
+    <script>
+        // --- 1. CORE TRUSTSCORE CALCULATION ENGINE ---
+        const trustScoreEngine = {
+            calculateBTS: (C, N, P, wc, wn, wp) => Math.pow(C, wc) * Math.pow(N, wn) * Math.pow(P, wp),
+            calculateITS: (BTS, C, N, P, correlations, CIF) => {
+                let interactionSum = 0;
+                if (correlations.CN) interactionSum += correlations.CN * C * N * CIF;
+                if (correlations.CP) interactionSum += correlations.CP * C * P * CIF;
+                if (correlations.NP) interactionSum += correlations.NP * N * P * CIF;
+                return BTS * Math.max(0, 1 + interactionSum);
+            },
+            calculateCTS: (ITS, V, H, wv, wh) => ITS * (Math.pow(V, wv) * Math.pow(H, wh)),
+            calculateSTS: (CTS, S, D, MaxS, MSM) => CTS * (1 + Math.min((S * D) / MaxS, MSM)),
+            calculateFTS: (STS, epsilon) => Math.max(0, STS * (1 + epsilon)),
+            calculateAll: (inputs, params) => {
+                const { C, N, P, V, H, S, D } = inputs;
+                const { wc, wn, wp, correlations, CIF, wv, wh, MaxS, MSM, sigma } = params;
+                
+                // For simulation, generate a random epsilon
+                const epsilon = (Math.random() * 2 - 1) * sigma;
+
+                const BTS = trustScoreEngine.calculateBTS(C, N, P, wc, wn, wp);
+                const ITS = trustScoreEngine.calculateITS(BTS, C, N, P, correlations, CIF);
+                const CTS = trustScoreEngine.calculateCTS(ITS, V, H, wv, wh);
+                const STS = trustScoreEngine.calculateSTS(CTS, S, D, MaxS, MSM);
+                const FTS = trustScoreEngine.calculateFTS(STS, epsilon);
+
+                return { BTS, ITS, CTS, STS, FTS, epsilon };
+            }
+        };
+
+        // --- 2. APPLICATION STATE AND MOCK DATA ---
+        const appState = {
+            inputs: {
+                C: 0.8, N: 0.7, P: 0.9, V: 0.85, H: 0.95, S: 5000, D: 1.5
+            },
+            params: {}, // Will be populated from presets/defaults
+            daoDefaults: {
+                wc: 0.35, wn: 0.25, wp: 0.40,
+                correlations: { CN: 0.3, CP: 0.1, NP: -0.2 }, CIF: 0.5,
+                wv: 0.5, wh: 0.5,
+                MaxS: 10000, MSM: 3.0, sigma: 0.10
+            },
+            presets: {
+                'DAO Default': {}, // Will be a copy of daoDefaults
+                'Security Focused': {
+                    wc: 0.30, wn: 0.15, wp: 0.25,
+                    correlations: { CN: 0.2, CP: 0.2, NP: 0.1 }, CIF: 0.6,
+                    wv: 0.65, wh: 0.65, // Higher weight on Verification & History
+                    MaxS: 12000, MSM: 2.5, sigma: 0.05 // Lower randomness
+                },
+                'Growth Focused': {
+                    wc: 0.40, wn: 0.40, wp: 0.50, // Higher weight on Network & Participation
+                    correlations: { CN: 0.4, CP: 0.1, NP: -0.1 }, CIF: 0.4,
+                    wv: 0.35, wh: 0.35,
+                    MaxS: 8000, MSM: 4.0, // Higher staking multiplier
+                    sigma: 0.15 // Higher randomness
+                }
+            },
+            scores: {},
+            defaultScores: {},
+            compareMode: false,
+            activeTab: 'tuner',
+            selectedGraphParam: 'wc',
+            tutorialStep: -1,
+        };
+        appState.presets['DAO Default'] = { ...appState.daoDefaults };
+        appState.params = { ...appState.daoDefaults };
+
+        // --- 3. RENDERING LOGIC ---
+        const UIElements = {
+            trustInputs: document.getElementById('trust-inputs'),
+            trustScores: document.getElementById('trust-scores'),
+            analysisTabs: document.getElementById('analysis-tabs'),
+            analysisContent: document.getElementById('analysis-content'),
+            notification: document.getElementById('notification'),
+            shareBtn: document.getElementById('share-btn'),
+            resetBtn: document.getElementById('reset-btn'),
+            tutorialBtn: document.getElementById('tutorial-btn'),
+        };
+
+        function renderTrustInputs() {
+            const inputsHtml = [
+                { id: 'C', label: 'Credibility', value: appState.inputs.C, step: 0.01 },
+                { id: 'N', label: 'Network', value: appState.inputs.N, step: 0.01 },
+                { id: 'P', label: 'Participation', value: appState.inputs.P, step: 0.01 },
+                { id: 'V', label: 'Verification', value: appState.inputs.V, step: 0.01 },
+                { id: 'H', label: 'History', value: appState.inputs.H, step: 0.01 },
+                { id: 'S', label: 'Staked UTX', value: appState.inputs.S, step: 100 },
+                { id: 'D', label: 'Duration Multiplier', value: appState.inputs.D, step: 0.1 },
+            ].map(i => `
+                <div class="input-group">
+                    <label for="input-${i.id}">${i.label} (${i.value.toFixed(i.step === 0.01 ? 2 : 1)})</label>
+                    <input type="range" id="input-${i.id}" min="0" max="${i.id === 'S' ? 20000 : (i.id === 'D' ? 5 : 1)}" step="${i.step}" value="${i.value}">
+                </div>
+            `).join('');
+            UIElements.trustInputs.innerHTML = inputsHtml;
+        }
+
+        function renderTrustScores() {
+            const scores = appState.scores;
+            const defaultScores = appState.defaultScores;
+            const compareMode = appState.compareMode;
+            
+            let ftsComparisonHtml = '';
+            if (compareMode) {
+                const diff = scores.FTS - defaultScores.FTS;
+                const comparisonClass = diff > 0 ? 'better' : 'worse';
+                ftsComparisonHtml = `<span class="comparison ${comparisonClass}">(${diff > 0 ? '+' : ''}${diff.toFixed(3)})</span>`;
+            }
+            
+            const scoresHtml = `
+                <div class="score-display"><span>Base Trust Score (BTS)</span> <span>${scores.BTS.toFixed(3)}</span></div>
+                <div class="score-display"><span>Intermediary Trust Score (ITS)</span> <span>${scores.ITS.toFixed(3)}</span></div>
+                <div class="score-display"><span>Composite Trust Score (CTS)</span> <span>${scores.CTS.toFixed(3)}</span></div>
+                <div class="score-display"><span>Staked Trust Score (STS)</span> <span>${scores.STS.toFixed(3)}</span></div>
+                <div class="score-display"><span><strong>Final Trust Score (FTS)</strong></span> <span><strong class="final-score">${scores.FTS.toFixed(3)} ${ftsComparisonHtml}</strong></span></div>
+            `;
+            UIElements.trustScores.innerHTML = scoresHtml;
+        }
+
+        function renderAnalysisTabs() {
+            const tabs = [
+                { id: 'tuner', label: 'Parameter Tuner' },
+                { id: 'ranking', label: 'Impact Ranking' },
+                { id: 'graph', label: 'Sensitivity Graph' },
+                { id: 'optimizer', label: 'AI Optimizer' },
+            ];
+            UIElements.analysisTabs.innerHTML = tabs.map(t => `<button id="tab-${t.id}" class="tab-button ${appState.activeTab === t.id ? 'active' : ''}">${t.label}</button>`).join('');
+        }
+
+        function renderAnalysisContent() {
+            let content = '';
+            switch(appState.activeTab) {
+                case 'tuner': content = renderTuner(); break;
+                case 'ranking': content = renderRanking(); break;
+                case 'graph': content = renderGraph(); break;
+                case 'optimizer': content = renderOptimizer(); break;
+            }
+            UIElements.analysisContent.innerHTML = `
+                <div id="content-tuner" class="tab-content ${appState.activeTab === 'tuner' ? 'active' : ''}">${appState.activeTab === 'tuner' ? renderTuner() : ''}</div>
+                <div id="content-ranking" class="tab-content ${appState.activeTab === 'ranking' ? 'active' : ''}">${appState.activeTab === 'ranking' ? renderRanking() : ''}</div>
+                <div id="content-graph" class="tab-content ${appState.activeTab === 'graph' ? 'active' : ''}">${appState.activeTab === 'graph' ? renderGraph() : ''}</div>
+                <div id="content-optimizer" class="tab-content ${appState.activeTab === 'optimizer' ? 'active' : ''}">${appState.activeTab === 'optimizer' ? renderOptimizer() : ''}</div>
+            `;
+             if (appState.activeTab === 'graph') {
+                // Chart.js needs to be initialized after the canvas is in the DOM
+                initializeChart();
+            }
+        }
+        
+        function renderTuner() {
+            const params = appState.params;
+            const defaults = appState.daoDefaults;
+            const compareMode = appState.compareMode;
+            
+            const paramInputs = [
+                { id: 'wc', label: 'Credibility Weight', value: params.wc, max: 1, step: 0.01, tooltip: "Weight of Credibility in BTS." },
+                { id: 'wn', label: 'Network Weight', value: params.wn, max: 1, step: 0.01, tooltip: "Weight of Network in BTS." },
+                { id: 'wp', label: 'Participation Weight', value: params.wp, max: 1, step: 0.01, tooltip: "Weight of Participation in BTS." },
+                { id: 'wv', label: 'Verification Weight', value: params.wv, max: 1, step: 0.01, tooltip: "Weight of Verification in CTS." },
+                { id: 'wh', label: 'History Weight', value: params.wh, max: 1, step: 0.01, tooltip: "Weight of History in CTS." },
+                { id: 'MaxS', label: 'Max Stake for Bonus', value: params.MaxS, max: 20000, step: 100, tooltip: "The amount of staked UTX for maximum STS bonus." },
+                { id: 'MSM', label: 'Max Stake Multiplier', value: params.MSM, max: 5, step: 0.1, tooltip: "The maximum multiplier for staking." },
+                { id: 'sigma', label: 'Randomness Factor (σ)', value: params.sigma, max: 0.5, step: 0.01, tooltip: "The range of the random factor in FTS." },
+            ];
+
+            const inputsHtml = paramInputs.map(p => {
+                let comparisonHtml = '';
+                if (compareMode) {
+                    const diff = p.value - defaults[p.id];
+                    const comparisonClass = appState.scores.FTS > appState.defaultScores.FTS ? 'better' : 'worse';
+                    comparisonHtml = `<span class="comparison ${comparisonClass}">(Default: ${defaults[p.id].toFixed(p.step === 0.01 ? 2 : 0)})</span>`;
+                }
+                return `
+                <div class="input-group">
+                    <label for="param-${p.id}"><span class="tooltip" title="${p.tooltip}">${p.label}</span> (${p.value.toFixed(p.step === 0.01 ? 2 : 1)}) ${comparisonHtml}</label>
+                    <input type="range" id="param-${p.id}" min="0" max="${p.max}" step="${p.step}" value="${p.value}">
+                </div>
+            `}).join('');
+
+            return `
+                <h3>Governance Parameters</h3>
+                <div class="input-group">
+                    <label for="preset-selector">Parameter Presets</label>
+                    <select id="preset-selector">
+                        ${Object.keys(appState.presets).map(p => `<option value="${p}">${p}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label>
+                        <input type="checkbox" id="compare-toggle" ${compareMode ? 'checked' : ''}>
+                        Compare vs DAO Defaults
+                    </label>
+                </div>
+                ${inputsHtml}
+            `;
+        }
+
+        function renderRanking() {
+            const impactScores = calculateImpactScores();
+            const maxImpact = Math.max(...Object.values(impactScores));
+            
+            const itemsHtml = Object.entries(impactScores)
+                .sort(([,a],[,b]) => b - a)
+                .map(([param, impact]) => `
+                    <div class="ranking-item">
+                        <div class="label">${param}</div>
+                        <div class="bar-container">
+                            <div class="bar" style="width: ${((impact / maxImpact) * 100).toFixed(2)}%;">${impact.toFixed(4)}</div>
+                        </div>
+                    </div>
+                `).join('');
+
+            return `
+                <h3>Parameter Impact Ranking</h3>
+                <p style="color: var(--text-muted-color); font-size: 0.9rem;">Shows which parameters have the most significant effect on the Final Trust Score based on current settings.</p>
+                ${itemsHtml}
+            `;
+        }
+
+        let chartInstance = null;
+        function renderGraph() {
+            const paramOptions = Object.keys(appState.params).filter(k => typeof appState.params[k] === 'number');
+            const selectHtml = `
+                <div class="input-group">
+                    <label for="graph-param-selector">Select Parameter to Analyze</label>
+                    <select id="graph-param-selector">
+                        ${paramOptions.map(p => `<option value="${p}" ${appState.selectedGraphParam === p ? 'selected' : ''}>${p}</option>`).join('')}
+                    </select>
+                </div>
+            `;
+            return `
+                <h3>Parameter Sensitivity Graph</h3>
+                 <p style="color: var(--text-muted-color); font-size: 0.9rem;">See how FTS changes as a single parameter varies across its entire range.</p>
+                ${selectHtml}
+                <canvas id="sensitivity-chart"></canvas>
+            `;
+        }
+        
+        function initializeChart() {
+            const ctx = document.getElementById('sensitivity-chart');
+            if (!ctx) return;
+
+            const graphData = generateGraphData(appState.selectedGraphParam);
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: graphData.labels,
+                    datasets: [{
+                        label: `FTS vs ${appState.selectedGraphParam}`,
+                        data: graphData.data,
+                        borderColor: 'rgba(245, 158, 11, 0.8)',
+                        backgroundColor: 'rgba(245, 158, 11, 0.2)',
+                        fill: true,
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    scales: {
+                        x: { title: { display: true, text: appState.selectedGraphParam } },
+                        y: { title: { display: true, text: 'Final Trust Score (FTS)' } }
+                    }
+                }
+            });
+        }
+        
+        function renderOptimizer() {
+            return `
+                <h3>AI-Driven Optimization Suggestions</h3>
+                <p style="color: var(--text-muted-color); font-size: 0.9rem;">Get personalized recommendations to meet specific governance goals. (This is a conceptual prototype).</p>
+                <div class="input-group">
+                    <label for="optimizer-goal">Select Optimization Goal</label>
+                    <select id="optimizer-goal">
+                        <option value="balanced">Balanced</option>
+                        <option value="security">Maximize Security</option>
+                        <option value="growth">Maximize Growth</option>
+                    </select>
+                </div>
+                <button id="get-suggestions-btn">Get Suggestions</button>
+                <div id="optimizer-results"></div>
+            `;
+        }
+
+        // --- 4. EVENT HANDLERS AND LOGIC ---
+        function attachEventListeners() {
+            // Trust Input Listeners
+            UIElements.trustInputs.addEventListener('input', e => {
+                if (e.target.id.startsWith('input-')) {
+                    const key = e.target.id.replace('input-', '');
+                    appState.inputs[key] = parseFloat(e.target.value);
+                    updateAndRender();
+                }
+            });
+
+            // Analysis Content Listeners
+            UIElements.analysisContent.addEventListener('input', e => {
+                if (e.target.id.startsWith('param-')) {
+                    const key = e.target.id.replace('param-', '');
+                    appState.params[key] = parseFloat(e.target.value);
+                    updateAndRender();
+                }
+                if (e.target.id === 'compare-toggle') {
+                    appState.compareMode = e.target.checked;
+                    updateAndRender();
+                }
+                if (e.target.id === 'preset-selector') {
+                    const presetName = e.target.value;
+                    appState.params = { ...appState.presets[presetName] };
+                    updateAndRender();
+                }
+                if (e.target.id === 'graph-param-selector') {
+                    appState.selectedGraphParam = e.target.value;
+                    renderAnalysisContent(); // Re-render graph content and initialize chart
+                }
+            });
+             UIElements.analysisContent.addEventListener('click', e => {
+                if (e.target.id === 'get-suggestions-btn') {
+                    const goal = document.getElementById('optimizer-goal').value;
+                    const suggestions = getOptimizerSuggestions(goal);
+                    document.getElementById('optimizer-results').innerHTML = suggestions;
+                }
+             });
+
+            // Tab Listeners
+            UIElements.analysisTabs.addEventListener('click', e => {
+                if (e.target.id.startsWith('tab-')) {
+                    appState.activeTab = e.target.id.replace('tab-', '');
+                    renderAnalysisTabs();
+                    renderAnalysisContent();
+                }
+            });
+            
+            // Action button listeners
+            UIElements.shareBtn.addEventListener('click', handleShare);
+            UIElements.resetBtn.addEventListener('click', handleReset);
+            UIElements.tutorialBtn.addEventListener('click', handleTutorial);
+        }
+
+        function handleShare() {
+            const url = new URL(window.location);
+            const allParams = { ...appState.inputs, ...appState.params };
+            Object.keys(allParams).forEach(key => {
+                 // For nested objects like correlations, we might skip or flatten them for simplicity
+                if (typeof allParams[key] !== 'object') {
+                    url.searchParams.set(key, allParams[key]);
+                }
+            });
+            navigator.clipboard.writeText(url.toString());
+            showNotification('Configuration URL copied to clipboard!');
+        }
+        
+        function handleReset() {
+            // Clear URL params
+            const url = new URL(window.location);
+            url.search = '';
+            window.history.pushState({}, '', url);
+
+            // Reset state and re-render
+            appState.inputs = { C: 0.8, N: 0.7, P: 0.9, V: 0.85, H: 0.95, S: 5000, D: 1.5 };
+            appState.params = { ...appState.daoDefaults };
+            updateAndRender();
+            showNotification('All settings reset to default.');
+        }
+
+        function handleTutorial() {
+            // A simple alert-based tutorial
+            const steps = [
+                "Welcome to the UTE Toolkit! This tour will guide you through the features.",
+                "On the left, you can adjust the Trust Inputs like Credibility (C) and Staked UTX (S). Your changes will update the scores in real-time.",
+                "Below the inputs, you'll see the 5-stage TrustScore calculation, with the Final Trust Score (FTS) at the bottom.",
+                "On the right is the Parameter Tuner. Here you can adjust governance parameters like weights to see their effect on the FTS.",
+                "Use the 'Parameter Presets' dropdown to load configurations for different goals, like 'Security Focused'.",
+                "Toggle 'Compare vs DAO Defaults' to see how your changes stack up against the standard settings.",
+                "Click the 'Impact Ranking' tab to see which parameters are most influential for your current setup.",
+                "The 'Sensitivity Graph' tab lets you dive deep, showing how FTS changes as one parameter varies across its whole range.",
+                "The 'AI Optimizer' tab gives conceptual suggestions to help you achieve specific goals.",
+                "Finally, use the 'Share Configuration' button to copy a unique URL with your settings to share with others. Enjoy exploring!"
+            ];
+            alert(steps.join('\n\n'));
+        }
+
+        function loadFromUrl() {
+            const urlParams = new URLSearchParams(window.location.search);
+            let loadedFromUrl = false;
+            urlParams.forEach((value, key) => {
+                const numValue = parseFloat(value);
+                if (!isNaN(numValue)) {
+                    if (key in appState.inputs) {
+                        appState.inputs[key] = numValue;
+                        loadedFromUrl = true;
+                    }
+                    if (key in appState.params) {
+                        appState.params[key] = numValue;
+                        loadedFromUrl = true;
+                    }
+                }
+            });
+            if (loadedFromUrl) {
+                showNotification('Configuration loaded from URL!');
+            }
+        }
+        
+        function showNotification(message) {
+            UIElements.notification.textContent = message;
+            UIElements.notification.style.display = 'block';
+            setTimeout(() => {
+                UIElements.notification.style.display = 'none';
+            }, 3000);
+        }
+        
+        // --- 5. CALCULATION HELPERS for ANALYSIS TABS ---
+        function calculateImpactScores() {
+            const baseScores = trustScoreEngine.calculateAll(appState.inputs, appState.params);
+            const baseFTS = baseScores.FTS;
+            const impactScores = {};
+            
+            Object.keys(appState.params).forEach(key => {
+                if (typeof appState.params[key] === 'number') {
+                    const originalValue = appState.params[key];
+                    const delta = originalValue * 0.05 || 0.01; // 5% change or a small value
+                    
+                    // Test increase
+                    const tempParamsUp = { ...appState.params, [key]: originalValue + delta };
+                    const ftsUp = trustScoreEngine.calculateAll(appState.inputs, tempParamsUp).FTS;
+                    
+                    // Test decrease
+                    const tempParamsDown = { ...appState.params, [key]: originalValue - delta };
+                    const ftsDown = trustScoreEngine.calculateAll(appState.inputs, tempParamsDown).FTS;
+
+                    impactScores[key] = (Math.abs(ftsUp - baseFTS) + Math.abs(ftsDown - baseFTS)) / 2;
+                }
+            });
+            return impactScores;
+        }
+        
+        function generateGraphData(paramKey) {
+            const labels = [];
+            const data = [];
+            const steps = 50;
+            const paramInfo = { wc:1, wn:1, wp:1, wv:1, wh:1, MaxS: 20000, MSM: 5, sigma: 0.5 };
+            const maxVal = paramInfo[paramKey] || 1;
+            
+            for (let i = 0; i <= steps; i++) {
+                const val = (i / steps) * maxVal;
+                labels.push(val.toFixed(2));
+                
+                const tempParams = { ...appState.params, [paramKey]: val };
+                data.push(trustScoreEngine.calculateAll(appState.inputs, tempParams).FTS);
+            }
+            return { labels, data };
+        }
+
+        function getOptimizerSuggestions(goal) {
+            let suggestions = {};
+            if (goal === 'security') {
+                suggestions = { wv: 0.65, wh: 0.65, sigma: 0.05, MSM: 2.5 };
+            } else if (goal === 'growth') {
+                suggestions = { wn: 0.45, wp: 0.45, MSM: 4.0, MaxS: 8000 };
+            } else {
+                 return `<p>Your current settings are well-balanced.</p>`;
+            }
+            
+            let html = `<h4>Suggestions for goal: ${goal}</h4><ul>`;
+            Object.entries(suggestions).forEach(([key, value]) => {
+                html += `<li>Set <strong>${key}</strong> to <strong>${value}</strong> (Current: ${appState.params[key].toFixed(2)})</li>`;
+            });
+            html += `</ul>`;
+            return html;
+        }
+
+        // --- 6. INITIALIZATION AND MAIN RENDER LOOP ---
+        function updateAndRender() {
+            // Recalculate scores
+            appState.scores = trustScoreEngine.calculateAll(appState.inputs, appState.params);
+            appState.defaultScores = trustScoreEngine.calculateAll(appState.inputs, appState.daoDefaults);
+
+            // Re-render UI components
+            renderTrustInputs();
+            renderTrustScores();
+            renderAnalysisTabs();
+            renderAnalysisContent();
+        }
+
+        function initializeApp() {
+            loadFromUrl();
+            updateAndRender();
+            attachEventListeners();
+        }
+
+        // Start the application
+        document.addEventListener('DOMContentLoaded', initializeApp);
+    </script>
+</body>
+</html>
